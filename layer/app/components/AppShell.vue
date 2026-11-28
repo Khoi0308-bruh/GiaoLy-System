@@ -5,6 +5,32 @@ const session = useSessionStore()
 const route = useRoute()
 const mobileMenuOpen = ref(false)
 
+// ── Dấu hiệu "còn mục phía dưới" cho vùng nav cuộn ────────────────────────────
+// Ở 1366×768 nav cao ~1050px trong khung ~667px; scrollbar overlay của Windows
+// tự ẩn nên không có gì gợi ý. Đo trực tiếp để chỉ hiện gradient khi thật sự tràn.
+const navEl = ref<HTMLElement | null>(null)
+const navOverflowing = ref(false)
+
+function measureNav() {
+  const el = navEl.value
+  if (!el) return
+  navOverflowing.value = el.scrollHeight - el.scrollTop > el.clientHeight + 4
+}
+
+let navObserver: ResizeObserver | null = null
+onMounted(() => {
+  measureNav()
+  if (navEl.value) {
+    navObserver = new ResizeObserver(measureNav)
+    navObserver.observe(navEl.value)
+  }
+  window.addEventListener('resize', measureNav)
+})
+onBeforeUnmount(() => {
+  navObserver?.disconnect()
+  window.removeEventListener('resize', measureNav)
+})
+
 const groups = computed(() =>
   ADMIN_NAV
     .map((group) => {
@@ -52,7 +78,14 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col lg:flex-row">
+  <!--
+    Khung quản trị.
+    Sidebar đặt `fixed` (không dùng `sticky` + `h-dvh` trong cột flex cao hơn màn hình):
+    với sticky, ở trình duyệt/zoom không hỗ trợ hoặc khi có ancestor tạo vùng cuộn, sidebar
+    dừng ở vị trí luồng và để lại một cột trống 260px phía dưới khi cuộn trang.
+    Nội dung bù lề bằng `lg:pl-[260px]`; trang chỉ có MỘT vùng cuộn là document.
+  -->
+  <div class="min-h-dvh">
     <!-- Mobile top header with hamburger -->
     <header class="flex items-center justify-between border-b border-stone-200 bg-marian-800 px-4 py-2.5 text-white lg:hidden no-print">
       <NuxtLink to="/admin" class="flex items-center gap-2">
@@ -82,7 +115,7 @@ async function signOut() {
 
     <!-- Sidebar Desktop & Mobile Off-canvas -->
     <aside
-      class="fixed inset-y-0 left-0 z-50 flex w-[260px] transform flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 no-print"
+      class="fixed inset-y-0 left-0 z-50 flex h-dvh w-[260px] flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out no-print"
       :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
     >
       <div class="mb-3 flex shrink-0 items-center justify-between border-b border-vatican-400/40 px-2 pb-4">
@@ -105,14 +138,16 @@ async function signOut() {
 
       <!-- Chỉ vùng nav cuộn; logo phía trên luôn cố định -->
       <nav
+        ref="navEl"
         aria-label="Điều hướng chính"
-        class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]"
+        class="admin-nav min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1 pb-12 [scrollbar-gutter:stable]"
+        @scroll="measureNav"
       >
         <div v-for="group in groups" :key="group.label">
           <button
             v-if="group.collapsible"
             type="button"
-            class="mb-1 flex w-full items-center justify-between gap-2 px-2 text-xs font-semibold tracking-wider text-vatican-300 uppercase hover:text-vatican-100"
+            class="mb-0.5 flex w-full items-center justify-between gap-2 px-2 text-[11px] font-semibold tracking-wider text-vatican-300 uppercase hover:text-vatican-100"
             :aria-expanded="isGroupOpen(group.label)"
             @click="toggleGroup(group.label)"
           >
@@ -122,7 +157,7 @@ async function signOut() {
               class="size-3.5 shrink-0 opacity-80"
             />
           </button>
-          <div v-else class="mb-1 px-2 text-xs font-semibold tracking-wider text-vatican-300 uppercase">
+          <div v-else class="mb-0.5 px-2 text-[11px] font-semibold tracking-wider text-vatican-300 uppercase">
             {{ group.label }}
           </div>
 
@@ -131,7 +166,7 @@ async function signOut() {
               v-for="item in group.items"
               :key="item.to"
               :to="item.to"
-              class="block rounded-lg border-l-4 px-3 py-1.5 text-sm transition-colors hover:bg-white/10"
+              class="block rounded-lg border-l-4 px-3 py-1 text-sm transition-colors hover:bg-white/10"
               :class="isActive(item.to) ? 'border-vatican-300 bg-vatican-300/15 font-semibold text-white' : 'border-transparent text-stone-200'"
             >
               {{ item.label }}
@@ -139,10 +174,20 @@ async function signOut() {
           </div>
         </div>
       </nav>
+
+      <!-- Gợi ý còn mục phía dưới: gradient mờ + nhãn nhỏ, vì scrollbar overlay của
+           Windows/Chromium chỉ hiện khi đang cuộn. Tự ẩn khi đã cuộn tới cuối. -->
+      <div v-if="navOverflowing" class="pointer-events-none absolute inset-x-3 bottom-3" aria-hidden="true">
+        <div class="h-10 rounded-b-xl bg-gradient-to-t from-marian-700 via-marian-700/80 to-transparent" />
+        <span class="absolute inset-x-0 bottom-0.5 mx-auto flex w-fit items-center gap-1 rounded-full bg-marian-900/85 px-2 py-0.5 text-[10px] font-medium text-vatican-100 shadow-sm">
+          <UIcon name="i-lucide-chevron-down" class="size-3" />
+          Còn mục phía dưới
+        </span>
+      </div>
     </aside>
 
-    <!-- Main Content Area -->
-    <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Main Content Area: bù lề trái bằng đúng bề rộng sidebar cố định -->
+    <div class="flex min-h-dvh min-w-0 flex-col lg:pl-[260px]">
       <LiturgicalStrip />
 
       <!-- Topbar Desktop -->
