@@ -6,11 +6,10 @@ const route = useRoute()
 const mobileMenuOpen = ref(false)
 
 // ── Dấu hiệu "còn mục phía dưới" cho vùng nav cuộn ────────────────────────────
-// Ở 1366×768 nav cao ~1050px trong khung ~667px; scrollbar overlay của Windows
-// tự ẩn nên không có gì gợi ý. Đo trực tiếp để chỉ hiện gradient khi thật sự tràn.
+// Scrollbar overlay của Windows/Chromium tự ẩn, nên nav tràn mà không có gì gợi ý.
 const navEl = ref<HTMLElement | null>(null)
-// Phải quan sát phần TỬ chứa các mục, không phải <nav>: <nav> là flex item cao cố
-// định (flex-1) nên chiều cao khung không đổi khi thêm/bớt mục hay thu/mở nhóm.
+// Quan sát phần TỬ chứa các mục, không phải <nav>: <nav> là flex item `flex-1` cao
+// cố định nên khung của nó không đổi khi thêm/bớt mục hay thu/mở nhóm.
 const navContentEl = ref<HTMLElement | null>(null)
 const navOverflowing = ref(false)
 
@@ -21,18 +20,17 @@ function measureNav() {
 }
 
 // ── Topbar dính: đo chiều cao thực tế để header bảng dính ngay dưới nó ──────
-// Chiều cao topbar đổi khi xuống dòng ở màn hẹp, nên không hard-code.
+// Topbar xuống dòng ở màn hẹp nên không hard-code chiều cao.
 const topbarEl = ref<HTMLElement | null>(null)
 const topbarHeight = ref(0)
-function measureTopbar() {
-  if (topbarEl.value) topbarHeight.value = topbarEl.value.offsetHeight
-}
 
 function measureChrome() {
   measureNav()
-  measureTopbar()
+  if (topbarEl.value) topbarHeight.value = topbarEl.value.offsetHeight
 }
 
+// Một observer đủ cho cả hai: đổi cỡ cửa sổ làm nav/topbar đổi hộp, đổi nội dung
+// (hoặc thu/mở nhóm) làm navContentEl đổi chiều cao.
 let chromeObserver: ResizeObserver | null = null
 onMounted(() => {
   measureChrome()
@@ -40,12 +38,8 @@ onMounted(() => {
   for (const el of [navEl.value, navContentEl.value, topbarEl.value]) {
     if (el) chromeObserver.observe(el)
   }
-  window.addEventListener('resize', measureChrome)
 })
-onBeforeUnmount(() => {
-  chromeObserver?.disconnect()
-  window.removeEventListener('resize', measureChrome)
-})
+onBeforeUnmount(() => chromeObserver?.disconnect())
 
 const groups = computed(() =>
   ADMIN_NAV
@@ -59,11 +53,9 @@ const groups = computed(() =>
 const isActive = (to: string) => to === '/admin' ? route.path === '/admin' : route.path.startsWith(to)
 
 // ── Nhóm điều hướng thu/mở ────────────────────────────────────────────────────
-// Mặc định MỞ HẾT để không mục nào bị giấu sau một nút chưa được khám phá.
-// Chỉ vùng <nav> cuộn (logo cố định phía trên), có scrollbar luôn hiển thị nhờ
-// scrollbar-gutter nên người dùng thấy ngay là còn mục phía dưới. Người dùng
-// vẫn thu gọn được từng nhóm; khi điều hướng vào một trang thuộc nhóm đã thu gọn
-// thì nhóm đó tự mở lại.
+// Mặc định MỞ HẾT để không mục nào bị giấu sau một nút chưa được khám phá; phần
+// tràn được báo bằng thanh "Còn mục phía dưới". Người dùng vẫn thu gọn được từng
+// nhóm; khi điều hướng vào trang thuộc nhóm đã thu gọn thì nhóm đó tự mở lại.
 const closedGroups = ref<Record<string, boolean>>({})
 const isGroupOpen = (label: string) => closedGroups.value[label] !== true
 
@@ -131,7 +123,7 @@ async function signOut() {
 
     <!-- Sidebar Desktop & Mobile Off-canvas -->
     <aside
-      class="fixed inset-y-0 left-0 z-50 flex h-dvh w-[260px] flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out no-print"
+      class="fixed top-0 left-0 z-50 flex h-dvh w-[260px] flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out no-print"
       :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
     >
       <div class="mb-3 flex shrink-0 items-center justify-between border-b border-vatican-400/40 px-2 pb-4">
@@ -210,7 +202,7 @@ async function signOut() {
 
     <!-- Main Content Area: bù lề trái bằng đúng bề rộng sidebar cố định -->
     <div
-      class="flex min-h-dvh min-w-0 flex-col lg:pl-[260px]"
+      class="flex min-h-dvh min-w-0 flex-col lg:pl-[260px] print:pl-0"
       :style="{ '--admin-topbar-h': `${topbarHeight}px` }"
     >
       <LiturgicalStrip />

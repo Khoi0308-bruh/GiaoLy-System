@@ -2,9 +2,10 @@
 /**
  * Khung bảng danh sách dùng chung cho các trang admin.
  *
- * - Header dính ở mép trên màn hình khi cuộn trang (`thead th` sticky). Khung ngoài
- *   KHÔNG được có `overflow-hidden`/`contain:paint`: khi đó khung trở thành vùng cuộn và
- *   sticky chỉ dính vào mép khung, header trôi khỏi màn hình (đã đo được `th.top = -47px`).
+ * - Header dính khi cuộn trang, ngay dưới topbar của AppShell (`thead th` sticky ở
+ *   `top: var(--admin-topbar-h)`, mặc định 0 khi không có topbar). Khung ngoài KHÔNG
+ *   được có `overflow-hidden`/`contain:paint`: khi đó khung thành vùng cuộn và header
+ *   trôi khỏi màn hình (đã đo được `th.top = -47px`).
  * - Bảng không đặt `min-width`, cột chia theo % nên không tràn ngang ở mọi bề rộng.
  * - Dưới `md`: cùng dữ liệu hiển thị dạng thẻ qua slot `#cards` thay vì cuộn ngang.
  *
