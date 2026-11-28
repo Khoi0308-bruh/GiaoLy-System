@@ -2,3 +2,18 @@ allowBuilds:
   esbuild: true
   unrs-resolver: true
   vue-demi: true
+
+# Vá các lỗ hổng đã biết ở phụ thuộc gián tiếp (cùng major, chỉ nâng patch/minor).
+# Chỉ chứa các phiên bản cũ hơn mức đã vá để không ảnh hưởng bản mới hơn.
+overrides:
+  "shell-quote@<1.11.0": 1.11.0
+  "brace-expansion@<5.0.9": 5.0.13
+  "nanoid@<3.3.18": 3.3.20
+  "node-forge@<1.4.3": 1.4.3
+  "source-map-js@<1.2.2": 1.2.2
+  "prosemirror-view@<1.42.3": 1.42.3
+  "@tiptap/core@<3.30.5": 3.30.5
+  "undici@<7.30.1": 7.30.1
+  "vite@<8.1.6": 8.1.6
+  "tar@<7.5.21": 7.5.21
+  "postcss@<8.5.23": 8.5.23

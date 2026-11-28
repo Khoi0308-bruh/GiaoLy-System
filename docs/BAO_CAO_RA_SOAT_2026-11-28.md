@@ -29,7 +29,9 @@ Dự án **chạy ổn định ở mức có điều kiện**:
 | Build admin | `pnpm run build` | **thành công**, 48.3 s, **2.39 MB (576 kB gzip)** |
 | Đo giao diện | Playwright (Chromium) 1440×900, 1366×768, 1280×800, 1024×768, 768×1024, 414×896, 360×740 | 0 px tràn ngang ở cả 7 kích thước; sidebar `position: fixed`, cao đúng viewport |
 | Ảnh bằng chứng | `docs/screenshots/audit/recheck/` | `sidebar-*`, `list-*`, `nav-scrolled-bottom.png`, `mobile-drawer.png` |
-| Audit phụ thuộc | `pnpm audit --prod` × 2 app; `dotnet list package --vulnerable --include-transitive` | admin **59** (1 critical, 23 high), portal **50** (1 critical, 23 high); NuGet `AngleSharp 0.17.1` mức Moderate |
+| Audit phụ thuộc (trước vá) | `pnpm audit --prod` × 2 app; `dotnet list package --vulnerable --include-transitive` | admin **59** (1 critical, 23 high), portal **50** (1 critical, 23 high); NuGet `AngleSharp 0.17.1` mức Moderate |
+| Audit phụ thuộc (sau vá) | `pnpm audit --prod` × 2 app | admin **4** (2 low, 2 moderate), portal **6** (3 low, 3 moderate) — **0 critical/high** |
+| Smoke giao diện sau vá | Playwright: `/admin`, `/admin/doan-sinh`, `/admin/tin-tuc`, `/admin/vai-tro`, `/admin/nhat-ky` | tất cả render đúng, **0 lỗi console mới** (chỉ còn 401 có sẵn ở lần refresh đầu) |
 
 > Dữ liệu giả: tạo 60 hồ sơ qua API để danh sách đủ dài (3 trang) và đo cuộn; **đã xoá sạch** sau khi đo (kiểm tra lại `Students = 0`, `Guardians = 0`). Không đụng dữ liệu thật.
 
@@ -114,7 +116,7 @@ Dự án **chạy ổn định ở mức có điều kiện**:
 
 | ID | Mô tả | Bằng chứng | Mức | Ghi chú |
 |---|---|---|---|---|
-| SEC-01 | 59 lỗ hổng npm ở web-admin (1 critical, 23 high), 50 ở web-portal | `pnpm audit --prod` | **Cao** | Phần lớn trong toolchain Nuxt/Nitro (`node-forge`, `undici`, `vite`, `brace-expansion`, `shell-quote`…) |
+| SEC-01 | ~~59 lỗ hổng npm (1 critical, 23 high) / 50 (1 critical, 23 high)~~ **đã vá bằng `pnpm.overrides`** trong `pnpm-workspace.yaml` | `pnpm audit --prod` sau vá | Thấp (còn lại) | Còn 4 (admin) và 6 (portal) mức low/moderate, không critical/high; xem mục 10 |
 | SEC-02 | `AngleSharp 0.17.1` (transitive của `HtmlSanitizer`) | `dotnet list package --vulnerable` | Trung bình | Cần nâng `HtmlSanitizer`/ghim `AngleSharp ≥ 1.1` |
 | UI-10 | Mỗi lần mở trang khi chưa đăng nhập gọi `POST /auth/refresh` → 401, console ghi 1 lỗi | Playwright console: `Failed to load resource: 401`; `AuthController.Refresh` trả 401 khi thiếu cookie | Thấp | Đề xuất trả 204 khi không có cookie |
 | A11Y-01 | Footer portal có "Quy Chế Sinh Hoạt", "Bảo Vệ Thiếu Nhi" trỏ `to="#"` | `web-portal/app/components/layout/FooterSection.vue` | Trung bình (tuân thủ) | Chưa có trang chính sách thật |
@@ -175,7 +177,7 @@ Văn bản đối chiếu (tra cứu ngày 28/11/2026):
 
 ## 7. KẾ HOẠCH ƯU TIÊN (chờ bạn duyệt trước khi làm tiếp)
 
-1. **P0 – Bảo mật & pháp lý rõ ràng:** nâng phụ thuộc để hết critical/high (SEC-01/02); thêm đồng ý + photo consent + trang Chính sách/Điều khoản (C1–C4).
+1. **P0 – Bảo mật & pháp lý rõ ràng:** ~~nâng phụ thuộc để hết critical/high (SEC-01)~~ **đã xong**; còn NuGet `AngleSharp`/`HtmlSanitizer` (SEC-02) và phần code tuân thủ: đồng ý + photo consent + trang Chính sách/Điều khoản (C1–C4).
 2. **P0 – Dữ liệu vận hành:** khôi phục/seed dữ liệu thật cho DB dev trước khi nghiệm thu nghiệp vụ; tách DB e2e.
 3. **P1 – Chức năng:** chạy lại F04–F08 trên dữ liệu thật; bổ sung chọn nhiều dòng/thao tác hàng loạt + sắp xếp cột; sticky toolbar.
 4. **P1 – Quyền chủ thể dữ liệu:** luồng yêu cầu xoá/xuất dữ liệu + thời hạn phản hồi (C5), chính sách lưu trữ + job ẩn danh (C10).
@@ -183,6 +185,30 @@ Văn bản đối chiếu (tra cứu ngày 28/11/2026):
 6. **P3 – Chất lượng:** sửa 401 console (UI-10), phân trang `/students/unassigned`, ảnh/bundle portal, E2E trên DB riêng.
 
 ---
+
+## 7bis. ĐỢT 4 — VÁ PHỤ THUỘC (đã làm trong phiên này)
+
+Áp dụng trong `web-admin/pnpm-workspace.yaml` và `web-portal/pnpm-workspace.yaml` (pnpm 11 đọc `overrides` ở đây, không đọc `pnpm` trong `package.json`). Chỉ nâng **cùng major**, patch/minor:
+
+| Gói | Từ | Lên | Lỗi |
+|---|---|---|---|
+| shell-quote | 1.10.0 | 1.11.0 | critical |
+| node-forge | 1.4.0 | 1.4.3 | high (21 advisory) |
+| nanoid | 3.3.12/3.3.16 | 3.3.20 | high |
+| brace-expansion | 5.0.6/5.0.8 | 5.0.13 | high |
+| source-map-js | 1.2.1 | 1.2.2 | high |
+| prosemirror-view | 1.41.8/1.42.2 | 1.42.3 | high |
+| @tiptap/core | <3.30.5 | 3.30.5 | high |
+| undici | <7.30.1 | 7.30.1 | high |
+| vite | <8.1.6 | 8.1.6 | high |
+| tar | <7.5.18 | 7.5.21 | critical |
+| postcss | <8.5.18 | 8.5.23 | high |
+| browserslist (portal) | <4.28.7 | 4.28.7 | high |
+| zod (admin, trực tiếp) | 4.4.3 | 4.6.6 | high |
+
+**Kiểm chứng:** `pnpm install` thành công ở cả hai app; `pnpm audit --prod` còn **4** (admin) và **6** (portal), không critical/high. Typecheck/lint/build admin đạt; typecheck/build portal đạt (22.7 MB / 5.32 MB gzip). Khởi động lại dev server admin với `node_modules` mới: 5 trang render đúng, 0 lỗi console mới.
+
+> Chưa xử lý: các mức **low/moderate** còn lại (`minimatch` cần major 11, `@nuxt/schema` cần nâng Nuxt, `valibot`, `esbuild`, `serialize-javascript`, `@babel/core`) — để đợt nâng Nuxt riêng vì có rủi ro vỡ API.
 
 ## 8. CÂU HỎI CẦN BẠN TRẢ LỜI
 
