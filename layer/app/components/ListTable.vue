@@ -36,7 +36,8 @@ withDefaults(defineProps<{
 })
 
 const STICKY_HEAD = [
-  '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10',
+  // Dính ngay dưới topbar (AppShell đặt --admin-topbar-h); mặc định 0 cho nơi không có topbar.
+  '[&_thead_th]:sticky [&_thead_th]:top-[var(--admin-topbar-h,0px)] [&_thead_th]:z-10',
   '[&_thead_th]:border-b [&_thead_th]:border-stone-200 [&_thead_th]:bg-stone-50',
   'dark:[&_thead_th]:border-stone-800 dark:[&_thead_th]:bg-stone-950',
   '[&_thead_th:first-child]:rounded-tl-xl [&_thead_th:last-child]:rounded-tr-xl',

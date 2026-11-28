@@ -87,6 +87,27 @@ Dự án **chạy ổn định ở mức có điều kiện**:
 
 **Kiểm chứng:** ảnh `docs/screenshots/audit/recheck/list-1440x900.png`, `list-360x740.png`; typecheck/lint/build đạt sau thay đổi.
 
+### 3.3 Bổ sung sau rà soát: quan sát đúng phần tử + topbar dính
+
+| Vấn đề | Trước | Sau |
+|---|---|---|
+| `ResizeObserver` | Gắn vào chính `<nav>` — phần tử `flex-1` cao cố định, nên **không** phát sự kiện khi thêm/bớt mục hay thu/mở nhóm; nhãn "Còn mục phía dưới" có thể sai trạng thái | Gắn vào `<div ref="navContentEl">` bọc toàn bộ nội dung nav; đo lại phản ứng đúng ở cả 3 trạng thái bên dưới |
+| Nhãn gợi ý | Đè lên mục cuối của nav | Thanh riêng dưới nav (`shrink-0`), không che mục nào |
+| Topbar | Cuộn khỏi màn hình | `sticky top-0 z-30`; chiều cao thực đo bằng `ResizeObserver` và ghi vào biến `--admin-topbar-h` |
+| Header bảng | `top: 0` nên sẽ bị topbar che | `top: var(--admin-topbar-h, 0px)` — dính ngay dưới topbar, không hard-code |
+
+**Số đo tại 1366×768 (nav 918 px nội dung / 640 px khung khi có thanh gợi ý):**
+
+| Trạng thái | Nhãn gợi ý | `scrollHeight / clientHeight` |
+|---|---|---|
+| Mở tất cả nhóm (mặc định) | **hiện** | 918 / 640 |
+| Thu gọn tất cả nhóm | **ẩn** | 667 / 667 |
+| Mở lại | **hiện lại** | 918 / 640 |
+
+**Topbar/header bảng sau khi cuộn 900 px:** `topbar top = 0`, cao **57 px**, `--admin-topbar-h = 57px`, `th position = sticky`, `th.top = 57` (nằm ngay dưới topbar, không bị che). Ảnh: `docs/screenshots/audit/recheck/sticky-topbar-1366.png`.
+
+**Kiểm tra lại:** `pnpm run typecheck` = 0, `pnpm run lint` = 0 error (6 warning style có sẵn), `pnpm run build` = thành công 42.8 s, 2.39 MB (576 kB gzip). Dữ liệu giả 40 hồ sơ đã xoá (`Students = 0`).
+
 ---
 
 ## 4. LỖI CÒN TỒN ĐỌNG (đã xác nhận bằng bằng chứng)
