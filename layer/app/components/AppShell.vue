@@ -5,6 +5,42 @@ const session = useSessionStore()
 const route = useRoute()
 const mobileMenuOpen = ref(false)
 
+// ── Dấu hiệu "còn mục phía dưới" cho vùng nav cuộn ────────────────────────────
+// Scrollbar overlay của Windows/Chromium tự ẩn, nên nav tràn mà không có gì gợi ý.
+const navEl = ref<HTMLElement | null>(null)
+// Quan sát phần TỬ chứa các mục, không phải <nav>: <nav> là flex item `flex-1` cao
+// cố định nên khung của nó không đổi khi thêm/bớt mục hay thu/mở nhóm.
+const navContentEl = ref<HTMLElement | null>(null)
+const navOverflowing = ref(false)
+
+function measureNav() {
+  const el = navEl.value
+  if (!el) return
+  navOverflowing.value = el.scrollHeight - el.scrollTop > el.clientHeight + 4
+}
+
+// ── Topbar dính: đo chiều cao thực tế để header bảng dính ngay dưới nó ──────
+// Topbar xuống dòng ở màn hẹp nên không hard-code chiều cao.
+const topbarEl = ref<HTMLElement | null>(null)
+const topbarHeight = ref(0)
+
+function measureChrome() {
+  measureNav()
+  if (topbarEl.value) topbarHeight.value = topbarEl.value.offsetHeight
+}
+
+// Một observer đủ cho cả hai: đổi cỡ cửa sổ làm nav/topbar đổi hộp, đổi nội dung
+// (hoặc thu/mở nhóm) làm navContentEl đổi chiều cao.
+let chromeObserver: ResizeObserver | null = null
+onMounted(() => {
+  measureChrome()
+  chromeObserver = new ResizeObserver(measureChrome)
+  for (const el of [navEl.value, navContentEl.value, topbarEl.value]) {
+    if (el) chromeObserver.observe(el)
+  }
+})
+onBeforeUnmount(() => chromeObserver?.disconnect())
+
 const groups = computed(() =>
   ADMIN_NAV
     .map((group) => {
@@ -17,11 +53,9 @@ const groups = computed(() =>
 const isActive = (to: string) => to === '/admin' ? route.path === '/admin' : route.path.startsWith(to)
 
 // ── Nhóm điều hướng thu/mở ────────────────────────────────────────────────────
-// Mặc định MỞ HẾT để không mục nào bị giấu sau một nút chưa được khám phá.
-// Chỉ vùng <nav> cuộn (logo cố định phía trên), có scrollbar luôn hiển thị nhờ
-// scrollbar-gutter nên người dùng thấy ngay là còn mục phía dưới. Người dùng
-// vẫn thu gọn được từng nhóm; khi điều hướng vào một trang thuộc nhóm đã thu gọn
-// thì nhóm đó tự mở lại.
+// Mặc định MỞ HẾT để không mục nào bị giấu sau một nút chưa được khám phá; phần
+// tràn được báo bằng thanh "Còn mục phía dưới". Người dùng vẫn thu gọn được từng
+// nhóm; khi điều hướng vào trang thuộc nhóm đã thu gọn thì nhóm đó tự mở lại.
 const closedGroups = ref<Record<string, boolean>>({})
 const isGroupOpen = (label: string) => closedGroups.value[label] !== true
 
@@ -52,7 +86,14 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col lg:flex-row">
+  <!--
+    Khung quản trị.
+    Sidebar đặt `fixed` (không dùng `sticky` + `h-dvh` trong cột flex cao hơn màn hình):
+    với sticky, ở trình duyệt/zoom không hỗ trợ hoặc khi có ancestor tạo vùng cuộn, sidebar
+    dừng ở vị trí luồng và để lại một cột trống 260px phía dưới khi cuộn trang.
+    Nội dung bù lề bằng `lg:pl-[260px]`; trang chỉ có MỘT vùng cuộn là document.
+  -->
+  <div class="min-h-dvh">
     <!-- Mobile top header with hamburger -->
     <header class="flex items-center justify-between border-b border-stone-200 bg-marian-800 px-4 py-2.5 text-white lg:hidden no-print">
       <NuxtLink to="/admin" class="flex items-center gap-2">
@@ -82,7 +123,7 @@ async function signOut() {
 
     <!-- Sidebar Desktop & Mobile Off-canvas -->
     <aside
-      class="fixed inset-y-0 left-0 z-50 flex w-[260px] transform flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 no-print"
+      class="fixed top-0 left-0 z-50 flex h-dvh w-[260px] flex-col bg-gradient-to-b from-marian-800 to-marian-700 p-3 text-stone-100 transition-transform duration-200 ease-in-out no-print"
       :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
     >
       <div class="mb-3 flex shrink-0 items-center justify-between border-b border-vatican-400/40 px-2 pb-4">
@@ -105,48 +146,69 @@ async function signOut() {
 
       <!-- Chỉ vùng nav cuộn; logo phía trên luôn cố định -->
       <nav
+        ref="navEl"
         aria-label="Điều hướng chính"
-        class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]"
+        class="admin-nav min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 pb-2 [scrollbar-gutter:stable]"
+        @scroll="measureNav"
       >
-        <div v-for="group in groups" :key="group.label">
-          <button
-            v-if="group.collapsible"
-            type="button"
-            class="mb-1 flex w-full items-center justify-between gap-2 px-2 text-xs font-semibold tracking-wider text-vatican-300 uppercase hover:text-vatican-100"
-            :aria-expanded="isGroupOpen(group.label)"
-            @click="toggleGroup(group.label)"
-          >
-            <span>{{ group.label }}</span>
-            <UIcon
-              :name="isGroupOpen(group.label) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-              class="size-3.5 shrink-0 opacity-80"
-            />
-          </button>
-          <div v-else class="mb-1 px-2 text-xs font-semibold tracking-wider text-vatican-300 uppercase">
-            {{ group.label }}
-          </div>
-
-          <div v-if="!group.collapsible || isGroupOpen(group.label)" class="space-y-0.5">
-            <NuxtLink
-              v-for="item in group.items"
-              :key="item.to"
-              :to="item.to"
-              class="block rounded-lg border-l-4 px-3 py-1.5 text-sm transition-colors hover:bg-white/10"
-              :class="isActive(item.to) ? 'border-vatican-300 bg-vatican-300/15 font-semibold text-white' : 'border-transparent text-stone-200'"
+        <!-- Bọc toàn bộ nội dung: ResizeObserver phải quan sát phần tử này mới
+             bắt được thay đổi chiều cao (thêm/bớt mục, thu/mở nhóm). -->
+        <div ref="navContentEl" class="space-y-1">
+          <div v-for="group in groups" :key="group.label">
+            <button
+              v-if="group.collapsible"
+              type="button"
+              class="mb-0.5 flex w-full items-center justify-between gap-2 px-2 text-[11px] font-semibold tracking-wider text-vatican-300 uppercase hover:text-vatican-100"
+              :aria-expanded="isGroupOpen(group.label)"
+              @click="toggleGroup(group.label)"
             >
-              {{ item.label }}
-            </NuxtLink>
+              <span>{{ group.label }}</span>
+              <UIcon
+                :name="isGroupOpen(group.label) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                class="size-3.5 shrink-0 opacity-80"
+              />
+            </button>
+            <div v-else class="mb-0.5 px-2 text-[11px] font-semibold tracking-wider text-vatican-300 uppercase">
+              {{ group.label }}
+            </div>
+
+            <div v-if="!group.collapsible || isGroupOpen(group.label)" class="space-y-0.5">
+              <NuxtLink
+                v-for="item in group.items"
+                :key="item.to"
+                :to="item.to"
+                class="block rounded-lg border-l-4 px-3 py-1 text-sm transition-colors hover:bg-white/10"
+                :class="isActive(item.to) ? 'border-vatican-300 bg-vatican-300/15 font-semibold text-white' : 'border-transparent text-stone-200'"
+              >
+                {{ item.label }}
+              </NuxtLink>
+            </div>
           </div>
         </div>
       </nav>
+
+      <!-- Gợi ý còn mục phía dưới: thanh riêng dưới nav (không đè lên mục cuối),
+           vì scrollbar overlay của Windows/Chromium chỉ hiện khi đang cuộn.
+           Tự ẩn khi đã cuộn tới cuối hoặc khi mọi mục đã vừa khung. -->
+      <div
+        v-if="navOverflowing"
+        class="mt-1 flex shrink-0 items-center justify-center gap-1 rounded-lg bg-white/5 py-1 text-[10px] font-medium text-vatican-100/90"
+        aria-hidden="true"
+      >
+        <UIcon name="i-lucide-chevron-down" class="size-3" />
+        Còn mục phía dưới
+      </div>
     </aside>
 
-    <!-- Main Content Area -->
-    <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Main Content Area: bù lề trái bằng đúng bề rộng sidebar cố định -->
+    <div
+      class="flex min-h-dvh min-w-0 flex-col lg:pl-[260px] print:pl-0"
+      :style="{ '--admin-topbar-h': `${topbarHeight}px` }"
+    >
       <LiturgicalStrip />
 
-      <!-- Topbar Desktop -->
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-parchment px-6 py-3 dark:border-stone-700 dark:bg-stone-900 no-print">
+      <!-- Topbar Desktop: dính khi cuộn; header bảng dùng --admin-topbar-h để dính ngay dưới -->
+      <div ref="topbarEl" class="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-parchment px-6 py-3 dark:border-stone-700 dark:bg-stone-900 no-print">
         <span class="text-sm text-stone-700 dark:text-stone-300">
           <strong v-if="session.me">{{ session.me.fullName }}</strong>
           <span v-if="session.me?.role" class="opacity-80"> · {{ session.me.role.name }}</span>

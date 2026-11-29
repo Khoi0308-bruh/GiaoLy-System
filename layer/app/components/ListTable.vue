@@ -2,9 +2,10 @@
 /**
  * Khung bảng danh sách dùng chung cho các trang admin.
  *
- * - Header dính ở mép trên màn hình khi cuộn trang (`thead th` sticky). Khung ngoài
- *   KHÔNG được có `overflow-hidden`/`contain:paint`: khi đó khung trở thành vùng cuộn và
- *   sticky chỉ dính vào mép khung, header trôi khỏi màn hình (đã đo được `th.top = -47px`).
+ * - Header dính khi cuộn trang, ngay dưới topbar của AppShell (`thead th` sticky ở
+ *   `top: var(--admin-topbar-h)`, mặc định 0 khi không có topbar). Khung ngoài KHÔNG
+ *   được có `overflow-hidden`/`contain:paint`: khi đó khung thành vùng cuộn và header
+ *   trôi khỏi màn hình (đã đo được `th.top = -47px`).
  * - Bảng không đặt `min-width`, cột chia theo % nên không tràn ngang ở mọi bề rộng.
  * - Dưới `md`: cùng dữ liệu hiển thị dạng thẻ qua slot `#cards` thay vì cuộn ngang.
  *
@@ -36,7 +37,8 @@ withDefaults(defineProps<{
 })
 
 const STICKY_HEAD = [
-  '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10',
+  // Dính ngay dưới topbar (AppShell đặt --admin-topbar-h); mặc định 0 cho nơi không có topbar.
+  '[&_thead_th]:sticky [&_thead_th]:top-[var(--admin-topbar-h,0px)] [&_thead_th]:z-10',
   '[&_thead_th]:border-b [&_thead_th]:border-stone-200 [&_thead_th]:bg-stone-50',
   'dark:[&_thead_th]:border-stone-800 dark:[&_thead_th]:bg-stone-950',
   '[&_thead_th:first-child]:rounded-tl-xl [&_thead_th:last-child]:rounded-tr-xl',

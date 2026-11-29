@@ -52,7 +52,7 @@ const selectedStatus = ref<string>('all')
 const selectedBranchId = ref<string>('all')
 const tab = ref<'all' | 'unassigned'>('all')
 const page = ref(1)
-const pageSize = 20
+const pageSize = ref(20)
 
 // Data states
 const rows = ref<StudentRow[]>([])
@@ -101,7 +101,7 @@ async function load() {
     const path = tab.value === 'unassigned' ? '/students/unassigned' : '/students'
     const res = await api.get<Paged<StudentRow> | StudentRow[]>(path, {
       page: page.value,
-      pageSize,
+      pageSize: pageSize.value,
       search: search.value || undefined,
       status: selectedStatus.value === 'all' ? undefined : selectedStatus.value,
       branchId: selectedBranchId.value === 'all' ? undefined : Number(selectedBranchId.value)
@@ -109,14 +109,14 @@ async function load() {
     if (Array.isArray(res)) {
       // /students/unassigned trả về mảng phẳng (không phân trang) nên tự cắt trang.
       total.value = res.length
-      const maxPage = Math.max(1, Math.ceil(res.length / pageSize))
+      const maxPage = Math.max(1, Math.ceil(res.length / pageSize.value))
       if (page.value > maxPage) {
         // Đổi bộ lọc làm số trang co lại: đưa về trang cuối rồi để watcher tải lại.
         page.value = maxPage
         return
       }
-      const start = (page.value - 1) * pageSize
-      rows.value = res.slice(start, start + pageSize)
+      const start = (page.value - 1) * pageSize.value
+      rows.value = res.slice(start, start + pageSize.value)
     } else {
       rows.value = res.items || []
       total.value = res.totalCount || 0
@@ -160,6 +160,12 @@ onUnmounted(() => {
 
 watch([tab, selectedStatus, selectedBranchId, page], load)
 
+// Đổi số dòng/trang phải quay về trang 1, nếu không trang hiện tại có thể vượt tổng số trang.
+watch(pageSize, () => {
+  if (page.value !== 1) page.value = 1
+  else load()
+})
+
 onMounted(() => {
   load()
   loadStats()
@@ -198,7 +204,7 @@ const branchOptions = computed(() => [
 ])
 
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 
 /** Số trang rút gọn: luôn có trang đầu/cuối và tối đa 5 trang quanh trang hiện tại (null = dấu "…"). */
 const pageItems = computed<(number | null)[]>(() => {
@@ -222,8 +228,20 @@ function subLine(row: StudentRow) {
 
 /** "1–20 / 183" cho dòng phân trang. */
 const rangeLabel = computed(() => rows.value.length
-  ? `${(page.value - 1) * pageSize + 1}–${(page.value - 1) * pageSize + rows.value.length} / ${total.value}`
+  ? `${(page.value - 1) * pageSize.value + 1}–${(page.value - 1) * pageSize.value + rows.value.length} / ${total.value}`
   : `0 / ${total.value}`)
+
+const pageSizeOptions = [20, 50, 100].map(n => ({ label: `${n} dòng/trang`, value: n }))
+
+const hasFilters = computed(() =>
+  search.value.trim() !== '' || selectedStatus.value !== 'all' || selectedBranchId.value !== 'all'
+)
+
+function clearFilters() {
+  search.value = ''
+  selectedStatus.value = 'all'
+  selectedBranchId.value = 'all'
+}
 </script>
 
 <template>
@@ -295,6 +313,21 @@ const rangeLabel = computed(() => rows.value.length
           class="w-44"
           aria-label="Lọc theo trạng thái"
         />
+
+        <UButton
+          v-if="hasFilters"
+          variant="ghost"
+          color="neutral"
+          size="sm"
+          icon="i-lucide-filter-x"
+          @click="clearFilters"
+        >
+          Xoá bộ lọc
+        </UButton>
+
+        <span class="text-xs text-stone-500 tabular-nums dark:text-stone-400">
+          {{ total }} kết quả
+        </span>
       </div>
     </div>
 
@@ -344,7 +377,7 @@ const rangeLabel = computed(() => rows.value.length
         <tr
           v-for="row in rows"
           :key="row.id"
-          class="cursor-pointer transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/50"
+          class="cursor-pointer transition-colors even:bg-stone-50/70 hover:bg-marian-50/60 dark:even:bg-stone-800/40 dark:hover:bg-stone-800"
           @click="navigateTo(`/admin/doan-sinh/${row.id}`)"
         >
           <td class="px-4 py-3">
@@ -370,8 +403,15 @@ const rangeLabel = computed(() => rows.value.length
             </span>
           </td>
           <td class="px-4 py-3 text-xs">
-            <div class="truncate font-medium text-stone-800 dark:text-stone-200">
-              {{ row.primaryGuardianName || '–' }}
+            <div
+              v-if="row.primaryGuardianName"
+              class="truncate font-medium text-stone-800 dark:text-stone-200"
+              :title="row.primaryGuardianName"
+            >
+              {{ row.primaryGuardianName }}
+            </div>
+            <div v-else class="text-stone-400 italic">
+              Chưa cập nhật
             </div>
             <MaskedField
               :value="row.primaryGuardianPhone"
@@ -446,40 +486,49 @@ const rangeLabel = computed(() => rows.value.length
 
       <template #footer>
         <span class="tabular-nums">Hiển thị {{ rangeLabel }} đoàn sinh</span>
-        <nav class="flex items-center gap-1" aria-label="Phân trang danh sách đoàn sinh">
-          <UButton
+        <div class="flex flex-wrap items-center gap-3">
+          <USelect
+            v-model="pageSize"
+            :items="pageSizeOptions"
             size="xs"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-chevron-left"
-            aria-label="Trang trước"
-            :disabled="page <= 1"
-            @click="page--"
+            class="w-32"
+            aria-label="Số dòng mỗi trang"
           />
-          <template v-for="(p, i) in pageItems" :key="`${p ?? 'gap'}-${i}`">
-            <span v-if="p === null" class="px-1 text-stone-400">…</span>
+          <nav class="flex items-center gap-1" aria-label="Phân trang danh sách đoàn sinh">
             <UButton
-              v-else
               size="xs"
-              :variant="p === page ? 'solid' : 'ghost'"
-              :color="p === page ? 'primary' : 'neutral'"
-              class="min-w-7 justify-center tabular-nums"
-              :aria-current="p === page ? 'page' : undefined"
-              @click="page = p"
-            >
-              {{ p }}
-            </UButton>
-          </template>
-          <UButton
-            size="xs"
-            variant="ghost"
-            color="neutral"
-            icon="i-lucide-chevron-right"
-            aria-label="Trang sau"
-            :disabled="page >= totalPages"
-            @click="page++"
-          />
-        </nav>
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-chevron-left"
+              aria-label="Trang trước"
+              :disabled="page <= 1"
+              @click="page--"
+            />
+            <template v-for="(p, i) in pageItems" :key="`${p ?? 'gap'}-${i}`">
+              <span v-if="p === null" class="px-1 text-stone-400">…</span>
+              <UButton
+                v-else
+                size="xs"
+                :variant="p === page ? 'solid' : 'ghost'"
+                :color="p === page ? 'primary' : 'neutral'"
+                class="min-w-7 justify-center tabular-nums"
+                :aria-current="p === page ? 'page' : undefined"
+                @click="page = p"
+              >
+                {{ p }}
+              </UButton>
+            </template>
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-chevron-right"
+              aria-label="Trang sau"
+              :disabled="page >= totalPages"
+              @click="page++"
+            />
+          </nav>
+        </div>
       </template>
     </ListTable>
   </div>

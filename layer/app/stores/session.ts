@@ -12,6 +12,8 @@ export interface Me {
   classRooms?: { id: string, name: string }[]
   email?: string | null
   phoneNumber?: string | null
+  dateOfBirth?: string | null
+  address?: string | null
   avatarPath?: string | null
   avatarUrl?: string | null
 }
@@ -36,6 +38,8 @@ interface MeRaw {
   classRooms?: Me['classRooms']
   email?: string | null
   phoneNumber?: string | null
+  dateOfBirth?: string | null
+  address?: string | null
   avatarPath?: string | null
   avatarUrl?: string | null
 }
@@ -58,6 +62,8 @@ function normalize(raw: MeRaw): Me {
     classRooms: raw.classRooms ?? [],
     email: raw.email ?? null,
     phoneNumber: raw.phoneNumber ?? null,
+    dateOfBirth: raw.dateOfBirth ?? null,
+    address: raw.address ?? null,
     avatarPath: raw.avatarPath ?? null,
     avatarUrl: raw.avatarUrl ?? null
   }
@@ -93,10 +99,15 @@ export const useSessionStore = defineStore('session', () => {
     if (refreshing) return refreshing
     refreshing = (async () => {
       try {
+        // Khi render phía server, cookie refresh của trình duyệt không tự đi kèm
+        // $fetch nội bộ: phải chuyển tiếp thủ công, nếu không mọi lần tải thẳng
+        // trang cần đăng nhập đều bị coi là mất phiên và đá về /dang-nhap.
+        const cookieSSR = import.meta.server ? useRequestHeaders(['cookie']).cookie : undefined
         const res = await $fetch<{ accessToken: string }>('/api/v1/auth/refresh', {
           method: 'POST',
           baseURL: config.public.apiBase,
-          credentials: 'include'
+          credentials: 'include',
+          headers: cookieSSR ? { cookie: cookieSSR } : undefined
         })
         accessToken.value = res.accessToken
         return true

@@ -1,3 +1,27 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 @import "./theme.css";
+
+/*
+ * Sidebar quản trị: thanh cuộn mảnh, luôn nhìn thấy trên nền gradient tối.
+ * Scrollbar overlay của Windows/Chromium tự ẩn, khiến nav 25 mục trông như bị cắt
+ * cụt mà không có dấu hiệu còn nội dung. `scrollbar-width` áp cho Firefox,
+ * pseudo-element áp cho Chromium/Edge.
+ */
+.admin-nav {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+}
+.admin-nav::-webkit-scrollbar {
+  width: 8px;
+}
+.admin-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-nav::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 0.3);
+}
+.admin-nav::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(255 255 255 / 0.5);
+}
