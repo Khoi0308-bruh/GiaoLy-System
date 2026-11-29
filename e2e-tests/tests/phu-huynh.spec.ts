@@ -48,7 +48,11 @@ async function dangNhapApiBang(request: APIRequestContext, username: string, pas
 test.describe('web-portal - cổng phụ huynh', () => {
   test.describe.configure({ timeout: 180_000 })
 
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(async ({ request }, testInfo) => {
+    // Hook mặc định 30s; cả bộ e2e dùng chung giới hạn 10 lượt đăng nhập/phút mỗi IP
+    // nên bước dựng dữ liệu có thể phải chờ cửa sổ giới hạn.
+    testInfo.setTimeout(180_000)
+
     const token = await dangNhapApi(request)
     const headers = { Authorization: `Bearer ${token}` }
     const stamp = Date.now().toString().slice(-6)
