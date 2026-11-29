@@ -2,252 +2,208 @@
 definePageMeta({ layout: 'default' })
 useHead({ title: 'Hồ Sơ Cá Nhân – GiaoLy' })
 
-const user = {
-  name: 'Maria Nguyễn Văn A',
-  avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?q=80&w=200&auto=format&fit=crop',
-  branch: 'Thiếu Nhi',
-  role: 'Đoàn Sinh',
-  className: 'Lớp Thiếu 1',
-  zone: 'Thánh Giuse',
-  dob: '15/08/2012',
-  phone: '0901234567',
-  email: 'maria.a@example.com',
-  sacraments: {
-    baptism: 'Đã nhận',
-    eucharist: 'Đã nhận',
-    confirmation: 'Chưa nhận'
-  },
-  grade: 8.5,
-  attendance: 95
+const session = useSessionStore()
+const api = useApi()
+
+interface ChildSummary {
+  id: string
+  studentCode: string
+  holyName?: string | null
+  fullName: string
+  currentClassroom?: { name: string, levelName?: string | null } | null
 }
 
-const tabItems = [
-  { label: 'Tổng quan', icon: 'i-heroicons-user' },
-  { label: 'Lịch Học & Dạy', icon: 'i-heroicons-calendar-days' },
-  { label: 'Chứng từ / Bí Tích', icon: 'i-heroicons-document-check' }
-]
+const children = ref<ChildSummary[]>([])
+const loadingChildren = ref(false)
+const errorChildren = ref<ApiError | null>(null)
+
+/** Hồ sơ tài khoản lấy từ phiên đăng nhập thật (/auth/me); chỉ phụ huynh mới có danh sách con. */
+const laPhuHuynh = computed(() => session.me?.role.scopeType === 'Guardian')
+const chuCaiDau = computed(() => session.me?.fullName?.trim().charAt(0).toUpperCase() ?? '?')
+
+const ngaySinh = computed(() => {
+  const raw = (session.me as { dateOfBirth?: string | null } | null)?.dateOfBirth
+  if (!raw) return 'Chưa cập nhật'
+  const [nam, thang, ngay] = raw.slice(0, 10).split('-')
+  return ngay && thang && nam ? `${ngay}/${thang}/${nam}` : raw
+})
+
+async function fetchChildren() {
+  if (!laPhuHuynh.value) return
+  loadingChildren.value = true
+  errorChildren.value = null
+  try {
+    const res = await api.get<{ items?: ChildSummary[], data?: ChildSummary[] } | ChildSummary[]>('/portal/children')
+    children.value = Array.isArray(res) ? res : (res.items ?? res.data ?? [])
+  } catch (e) {
+    errorChildren.value = e as ApiError
+  } finally {
+    loadingChildren.value = false
+  }
+}
+
+onMounted(fetchChildren)
 </script>
 
 <template>
   <div class="space-y-6 pb-12">
-    <!-- Header Profile Card (Banner + Avatar) -->
+    <!-- Thẻ hồ sơ tài khoản -->
     <div class="relative glass-card overflow-hidden">
-      <!-- Gradient Banner -->
       <div class="h-40 w-full tntt-banner" />
 
       <div class="px-6 sm:px-10 pb-8">
         <div class="flex flex-col sm:flex-row sm:items-end gap-6 -mt-16 relative z-10">
           <div class="relative w-32 h-32 shrink-0">
             <img
-              :src="user.avatar"
-              alt="Avatar"
+              v-if="session.me?.avatarUrl"
+              :src="session.me.avatarUrl"
+              alt="Ảnh đại diện"
               class="w-full h-full object-cover rounded-full border-4 border-white dark:border-stone-900 shadow-lg bg-stone-100"
             >
-            <div class="absolute bottom-1 right-1 w-8 h-8 rounded-full border-2 border-white dark:border-stone-900 chip-thieu-nhi shadow-sm flex items-center justify-center">
-              <UIcon
-                name="i-heroicons-star"
-                class="w-4 h-4"
-              />
+            <div
+              v-else
+              class="w-full h-full rounded-full border-4 border-white dark:border-stone-900 shadow-lg bg-[#1D3A73] text-[#ECC367] flex items-center justify-center text-5xl font-black"
+            >
+              {{ chuCaiDau }}
             </div>
           </div>
 
           <div class="flex-1 space-y-1 sm:mb-2">
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
               <h1 class="text-3xl font-extrabold text-stone-900 dark:text-white">
-                {{ user.name }}
+                {{ session.me?.fullName || 'Đang tải hồ sơ…' }}
               </h1>
               <UBadge
+                v-if="session.me"
                 color="primary"
                 variant="subtle"
               >
-                {{ user.role }}
+                {{ session.me.role.name }}
               </UBadge>
             </div>
-            <p class="text-stone-600 dark:text-stone-300 font-medium text-lg">
-              Ngành {{ user.branch }} &bull; {{ user.className }}
+            <p class="text-stone-600 dark:text-stone-300 font-medium">
+              Tài khoản: <span class="font-mono">{{ session.me?.userName }}</span>
             </p>
-          </div>
-
-          <div class="sm:mb-2 flex gap-3">
-            <UButton
-              color="neutral"
-              variant="solid"
-              icon="i-heroicons-pencil-square"
-              class="shadow-sm"
-            >
-              Sửa hồ sơ
-            </UButton>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Tabs Component -->
-    <UTabs
-      :items="tabItems"
-      class="w-full"
-    >
-      <template #content="{ index }">
-        <!-- TỔNG QUAN -->
-        <div
-          v-if="index === 0"
-          class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4"
-        >
-          <!-- Left Column: Personal Info -->
-          <div class="lg:col-span-2 glass-card p-6 space-y-6 border border-stone-200/50 dark:border-stone-700/50">
-            <h2 class="text-xl font-bold text-stone-800 dark:text-white border-b border-stone-100 dark:border-stone-800 pb-3">
-              Thông Tin Cá Nhân
-            </h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
-              <div>
-                <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
-                  Ngày sinh
-                </p>
-                <p class="font-medium text-stone-900 dark:text-stone-100">
-                  {{ user.dob }}
-                </p>
-              </div>
-              <div>
-                <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
-                  Giáo khu
-                </p>
-                <p class="font-medium text-stone-900 dark:text-stone-100">
-                  {{ user.zone }}
-                </p>
-              </div>
-              <div>
-                <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
-                  Điện thoại
-                </p>
-                <p class="font-medium text-stone-900 dark:text-stone-100">
-                  {{ user.phone }}
-                </p>
-              </div>
-              <div>
-                <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
-                  Email
-                </p>
-                <p class="font-medium text-stone-900 dark:text-stone-100">
-                  {{ user.email }}
-                </p>
-              </div>
-            </div>
-          </div>
+    <!-- Thông tin tài khoản -->
+    <div class="glass-card p-6 space-y-6 border border-stone-200/50 dark:border-stone-700/50">
+      <h2 class="text-xl font-bold text-stone-800 dark:text-white border-b border-stone-100 dark:border-stone-800 pb-3">
+        Thông Tin Tài Khoản
+      </h2>
 
-          <!-- Right Column: Academic Stats -->
-          <div class="space-y-6">
-            <div class="glass-card p-6 border border-stone-200/50 dark:border-stone-700/50 flex flex-col items-center justify-center text-center">
-              <div class="w-16 h-16 rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center mb-3">
-                <UIcon
-                  name="i-heroicons-academic-cap"
-                  class="w-8 h-8 text-rose-600 dark:text-rose-400"
-                />
-              </div>
-              <h3 class="text-stone-500 dark:text-stone-400 font-semibold uppercase tracking-wider text-sm mb-1">
-                Điểm Trung Bình
-              </h3>
-              <p class="text-4xl font-black text-stone-800 dark:text-white">
-                {{ user.grade }}
-              </p>
-            </div>
-
-            <div class="glass-card p-6 border border-stone-200/50 dark:border-stone-700/50 flex flex-col items-center justify-center text-center">
-              <div class="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mb-3">
-                <UIcon
-                  name="i-heroicons-clock"
-                  class="w-8 h-8 text-amber-600 dark:text-amber-400"
-                />
-              </div>
-              <h3 class="text-stone-500 dark:text-stone-400 font-semibold uppercase tracking-wider text-sm mb-1">
-                Tỷ lệ Chuyên Cần
-              </h3>
-              <p class="text-4xl font-black text-stone-800 dark:text-white">
-                {{ user.attendance }}%
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <!-- LỊCH HỌC -->
-        <div
-          v-if="index === 1"
-          class="glass-card p-8 text-center mt-4 border border-stone-200/50 dark:border-stone-700/50"
-        >
-          <UIcon
-            name="i-heroicons-calendar"
-            class="w-16 h-16 text-stone-300 mx-auto mb-4"
-          />
-          <h3 class="text-lg font-semibold text-stone-800 dark:text-white">
-            Lịch Học Trống
-          </h3>
-          <p class="text-stone-500 mt-2">
-            Hiện tại chưa có lịch học nào được xếp cho tuần này.
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-4 gap-x-8">
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Tên đăng nhập
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100 font-mono">
+            {{ session.me?.userName || '—' }}
           </p>
         </div>
-
-        <!-- CHỨNG TỪ BÍ TÍCH -->
-        <div
-          v-if="index === 2"
-          class="glass-card p-6 mt-4 border border-stone-200/50 dark:border-stone-700/50"
-        >
-          <h2 class="text-xl font-bold text-stone-800 dark:text-white mb-6">
-            Trạng Thái Bí Tích
-          </h2>
-
-          <div class="space-y-4 max-w-2xl">
-            <!-- Rửa Tội -->
-            <div class="flex items-center justify-between p-4 bg-stone-50 dark:bg-stone-800/50 rounded-xl">
-              <div class="flex items-center gap-3">
-                <UIcon
-                  name="i-heroicons-check-circle"
-                  class="w-6 h-6 text-green-500"
-                />
-                <span class="font-medium text-stone-900 dark:text-stone-100">Bí Tích Rửa Tội</span>
-              </div>
-              <UBadge
-                color="success"
-                variant="soft"
-              >
-                Đã nhận
-              </UBadge>
-            </div>
-
-            <!-- Rước Lễ -->
-            <div class="flex items-center justify-between p-4 bg-stone-50 dark:bg-stone-800/50 rounded-xl">
-              <div class="flex items-center gap-3">
-                <UIcon
-                  name="i-heroicons-check-circle"
-                  class="w-6 h-6 text-green-500"
-                />
-                <span class="font-medium text-stone-900 dark:text-stone-100">Bí Tích Rước Lễ Lần Đầu</span>
-              </div>
-              <UBadge
-                color="success"
-                variant="soft"
-              >
-                Đã nhận
-              </UBadge>
-            </div>
-
-            <!-- Thêm Sức -->
-            <div class="flex items-center justify-between p-4 bg-stone-50 dark:bg-stone-800/50 rounded-xl">
-              <div class="flex items-center gap-3">
-                <UIcon
-                  name="i-heroicons-clock"
-                  class="w-6 h-6 text-stone-400"
-                />
-                <span class="font-medium text-stone-900 dark:text-stone-100">Bí Tích Thêm Sức</span>
-              </div>
-              <UBadge
-                color="neutral"
-                variant="soft"
-              >
-                Chưa nhận
-              </UBadge>
-            </div>
-          </div>
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Email
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100">
+            {{ session.me?.email || 'Chưa cập nhật' }}
+          </p>
         </div>
-      </template>
-    </UTabs>
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Điện thoại
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100">
+            {{ session.me?.phoneNumber || 'Chưa cập nhật' }}
+          </p>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Ngày sinh
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100">
+            {{ ngaySinh }}
+          </p>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Vai trò
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100">
+            {{ session.me?.role.name || '—' }}
+          </p>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-stone-500 uppercase tracking-wider mb-1">
+            Ngành / Lớp phụ trách
+          </p>
+          <p class="font-medium text-stone-900 dark:text-stone-100">
+            <span v-if="session.me?.branch">Ngành {{ session.me.branch.name }}</span>
+            <span v-if="session.me?.classRooms?.length">
+              {{ session.me.branch ? ' • ' : '' }}{{ session.me.classRooms.map(c => c.name).join(', ') }}
+            </span>
+            <span v-if="!session.me?.branch && !session.me?.classRooms?.length">—</span>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Con đã liên kết (chỉ phụ huynh) -->
+    <div
+      v-if="laPhuHuynh"
+      class="glass-card p-6 space-y-4 border border-stone-200/50 dark:border-stone-700/50"
+    >
+      <div class="flex items-center justify-between border-b border-stone-100 dark:border-stone-800 pb-3">
+        <h2 class="text-xl font-bold text-stone-800 dark:text-white">
+          Hồ Sơ Các Con Đã Liên Kết
+        </h2>
+        <UButton
+          to="/phu-huynh"
+          size="xs"
+          variant="ghost"
+          icon="i-heroicons-arrow-right"
+          trailing
+        >
+          Cổng phụ huynh
+        </UButton>
+      </div>
+
+      <p v-if="loadingChildren" class="text-sm text-stone-500">
+        Đang tải hồ sơ các con…
+      </p>
+      <ErrorState v-else-if="errorChildren" :error="errorChildren" />
+      <p v-else-if="children.length === 0" class="text-sm text-stone-600 dark:text-stone-300">
+        Tài khoản chưa được liên kết với hồ sơ đoàn sinh nào. Vui lòng liên hệ Giáo lý viên chủ nhiệm
+        hoặc Ban Quản trị giáo xứ để được hỗ trợ liên kết.
+      </p>
+      <ul v-else class="divide-y divide-stone-100 dark:divide-stone-800">
+        <li
+          v-for="child in children"
+          :key="child.id"
+          class="py-3 flex flex-wrap items-center justify-between gap-2"
+        >
+          <div>
+            <p class="font-semibold text-stone-900 dark:text-stone-100">
+              <span v-if="child.holyName" class="text-[#A8812A]">{{ child.holyName }} </span>{{ child.fullName }}
+            </p>
+            <p class="text-xs text-stone-500">
+              Mã: <span class="font-mono">{{ child.studentCode }}</span>
+              <span v-if="child.currentClassroom?.name"> • Lớp {{ child.currentClassroom.name }}</span>
+            </p>
+          </div>
+          <UButton
+            :to="`/phu-huynh/${child.id}`"
+            size="xs"
+            variant="soft"
+            icon="i-heroicons-document-text"
+          >
+            Sổ điểm & chứng chỉ
+          </UButton>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>
