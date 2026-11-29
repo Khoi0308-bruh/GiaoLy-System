@@ -2,6 +2,9 @@
  * Dựng dữ liệu dev cho cổng phụ huynh: một đoàn sinh, một tài khoản vai trò Guardian
  * và liên kết giữa hai bên — tất cả qua API thật của hệ thống (không ghi thẳng DB).
  *
+ * Chỉ dùng khi kiểm tra thủ công. Bộ e2e tự dựng và tự dọn dữ liệu của nó
+ * (tests/phu-huynh.spec.ts), nên không phụ thuộc script này.
+ *
  * Chạy lại nhiều lần được: tài khoản/đoàn sinh đã có thì dùng lại, chỉ đặt lại mật
  * khẩu khi chưa có tệp mật khẩu cục bộ. Mật khẩu không in ra màn hình; ghi vào
  * e2e-tests/playwright/.auth/phu-huynh-password.txt (đã gitignore).
