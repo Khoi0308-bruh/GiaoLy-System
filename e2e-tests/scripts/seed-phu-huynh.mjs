@@ -5,9 +5,9 @@
  * Chỉ dùng khi kiểm tra thủ công. Bộ e2e tự dựng và tự dọn dữ liệu của nó
  * (tests/phu-huynh.spec.ts), nên không phụ thuộc script này.
  *
- * Chạy lại nhiều lần được: tài khoản/đoàn sinh đã có thì dùng lại, chỉ đặt lại mật
- * khẩu khi chưa có tệp mật khẩu cục bộ. Mật khẩu không in ra màn hình; ghi vào
- * e2e-tests/playwright/.auth/phu-huynh-password.txt (đã gitignore).
+ * Chạy lại nhiều lần được: tài khoản/đoàn sinh đã có thì dùng lại; mật khẩu trong
+ * playwright/.auth/phu-huynh.json được kiểm tra lại, chỉ đặt lại khi không còn dùng
+ * được. Mật khẩu không in ra màn hình.
  *
  *   node scripts/seed-phu-huynh.mjs
  */
@@ -19,7 +19,7 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:5000'
 const USERNAME = 'phuhuynh_dev'
 const STUDENT_NAME = 'Đoàn sinh Dev Phụ Huynh'
 const AUTH_DIR = path.join(process.cwd(), 'playwright', '.auth')
-const PARENT_ACCOUNT_FILE = path.join(AUTH_DIR, 'phu-huynh.json')
+const ACCOUNT_FILE = path.join(AUTH_DIR, 'phu-huynh.json')
 
 function docMatKhauAdmin() {
   const file = path.join(AUTH_DIR, 'password.txt')
@@ -44,6 +44,18 @@ async function dangNhap(username, password) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password })
   })
+}
+
+async function matKhauConDung(password) {
+  try {
+    const phien = await dangNhap(USERNAME, password)
+    const me = await goi('/api/v1/auth/me', {
+      headers: { Authorization: `Bearer ${phien.accessToken}` }
+    })
+    return me.mustChangePassword === false
+  } catch {
+    return false
+  }
 }
 
 const admin = await dangNhap('admin', docMatKhauAdmin())
@@ -97,12 +109,12 @@ if (!parent) {
   console.log('Tài khoản phụ huynh đã tồn tại:', USERNAME)
 }
 
-// 4. Mật khẩu cố định cho dev (chỉ đặt lại khi chưa có tệp tài khoản)
+// 4. Mật khẩu dev: giữ nếu còn đăng nhập được, nếu không thì đặt lại
 let saved = null
-try { saved = JSON.parse(fs.readFileSync(PARENT_ACCOUNT_FILE, 'utf8')) } catch { saved = null }
-let parentPassword = saved?.password ?? ''
+try { saved = JSON.parse(fs.readFileSync(ACCOUNT_FILE, 'utf8')) } catch { saved = null }
 
-if (!parentPassword || tempPassword) {
+let parentPassword = saved?.password ?? ''
+if (!parentPassword || !(await matKhauConDung(parentPassword))) {
   if (!tempPassword) {
     const reset = await goi(`/api/v1/users/${parent.id}/reset-password`, { method: 'POST', headers: adminHeaders })
     tempPassword = reset.temporaryPassword
@@ -114,14 +126,7 @@ if (!parentPassword || tempPassword) {
     headers: { Authorization: `Bearer ${phien.accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ currentPassword: tempPassword, newPassword: parentPassword })
   })
-  fs.mkdirSync(AUTH_DIR, { recursive: true })
-  fs.writeFileSync(PARENT_ACCOUNT_FILE, JSON.stringify({
-    username: USERNAME,
-    password: parentPassword,
-    studentCode: student.code,
-    studentName: STUDENT_NAME
-  }, null, 2), { mode: 0o600 })
-  console.log('Đã đặt mật khẩu dev và lưu vào', path.relative(process.cwd(), PARENT_ACCOUNT_FILE))
+  console.log('Đã đặt lại mật khẩu dev')
 }
 
 // 5. Liên kết phụ huynh ↔ đoàn sinh
@@ -138,8 +143,13 @@ if (!daLienKet) {
   console.log('Liên kết phụ huynh ↔ đoàn sinh đã có')
 }
 
-// Tệp tài khoản có thể đã có từ lần trước nhưng thiếu mã đoàn sinh mới.
-const hienTai = JSON.parse(fs.readFileSync(PARENT_ACCOUNT_FILE, 'utf8'))
-fs.writeFileSync(PARENT_ACCOUNT_FILE, JSON.stringify({ ...hienTai, studentCode: student.code, studentName: STUDENT_NAME }, null, 2), { mode: 0o600 })
+fs.mkdirSync(AUTH_DIR, { recursive: true })
+fs.writeFileSync(ACCOUNT_FILE, JSON.stringify({
+  username: USERNAME,
+  password: parentPassword,
+  studentCode: student.code,
+  studentName: STUDENT_NAME
+}, null, 2), { mode: 0o600 })
+console.log('Thông tin đăng nhập đã ghi vào', path.relative(process.cwd(), ACCOUNT_FILE))
 
 console.log(JSON.stringify({ username: USERNAME, studentCode: student.code, parentId: parent.id, studentId: student.id }))

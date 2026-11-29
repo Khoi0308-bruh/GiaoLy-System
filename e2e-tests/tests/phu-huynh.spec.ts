@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type APIResponse } from '@playwright/test'
 import { dangNhapApi } from './support/api'
 import { moTrangChiuNguoi } from './support/navigation'
 
@@ -15,16 +15,19 @@ interface PhuHuynhFixture {
   username: string
   password: string
   fullName: string
-  userId: string
-  studentId: string
   studentName: string
   studentCode: string
-  linkId: string
 }
 
 let fixture: PhuHuynhFixture
 
-async function docJson<T>(res: { ok(): boolean, status(): number, text(): Promise<string> }, moTa: string): Promise<T> {
+/**
+ * Những gì đã tạo được, ghi lại ngay sau mỗi bước để `afterAll` dọn được cả khi
+ * `beforeAll` hỏng giữa đường (ví dụ tạo xong đoàn sinh nhưng lỗi ở bước tài khoản).
+ */
+const daTao: { studentId?: string, userId?: string, linkId?: string } = {}
+
+async function docJson<T>(res: APIResponse, moTa: string): Promise<T> {
   if (!res.ok()) throw new Error(`${moTa} thất bại (HTTP ${res.status()}): ${(await res.text()).slice(0, 300)}`)
   return (await res.json()) as T
 }
@@ -65,6 +68,7 @@ test.describe('web-portal - cổng phụ huynh', () => {
       }),
       'Tạo đoàn sinh cho cổng phụ huynh'
     )
+    daTao.studentId = student.id
 
     // Tài khoản mới bắt buộc đổi mật khẩu tạm ở lần đăng nhập đầu.
     const username = `e2e_ph_${stamp}`
@@ -86,6 +90,7 @@ test.describe('web-portal - cổng phụ huynh', () => {
       }),
       'Tạo tài khoản phụ huynh'
     )
+    daTao.userId = created.user.id
 
     const password = `E2ePH@${stamp}!`
     const phienTam = await dangNhapApiBang(request, username, created.temporaryPassword)
@@ -102,32 +107,54 @@ test.describe('web-portal - cổng phụ huynh', () => {
       }),
       'Liên kết phụ huynh với đoàn sinh'
     )
+    daTao.linkId = link.id
 
     fixture = {
       username,
       password,
       fullName,
-      userId: created.user.id,
-      studentId: student.id,
       studentName,
-      studentCode: student.code,
-      linkId: link.id
+      studentCode: student.code
     }
   })
 
   test.afterAll(async ({ request }) => {
-    if (!fixture) return
-    const headers = { Authorization: `Bearer ${await dangNhapApi(request)}` }
+    if (!daTao.studentId && !daTao.userId && !daTao.linkId) return
+
+    let headers: { Authorization: string }
+    try {
+      headers = { Authorization: `Bearer ${await dangNhapApi(request)}` }
+    } catch {
+      // Không đăng nhập được thì không thể dọn; để lại dữ liệu có tiền tố E2E.
+      return
+    }
+
+    const loi: string[] = []
+    const don = async (moTa: string, goi: () => Promise<APIResponse>) => {
+      try {
+        const res = await goi()
+        // 404: lần chạy trước đã dọn hoặc beforeAll dừng trước bước này.
+        if (![200, 404].includes(res.status())) loi.push(`${moTa}: HTTP ${res.status()}`)
+      } catch (e) {
+        loi.push(`${moTa}: ${(e as Error).message}`)
+      }
+    }
 
     // Thứ tự: bỏ liên kết → xoá đoàn sinh → vô hiệu hoá tài khoản (API chưa có xoá user).
-    const xoaLink = await request.delete(`${API}/api/v1/guardian-links/${fixture.linkId}`, { headers })
-    expect([200, 404], 'xoá liên kết phụ huynh của test').toContain(xoaLink.status())
+    if (daTao.linkId) {
+      await don('xoá liên kết phụ huynh', () =>
+        request.delete(`${API}/api/v1/guardian-links/${daTao.linkId}`, { headers }))
+    }
+    if (daTao.studentId) {
+      await don('xoá đoàn sinh', () =>
+        request.delete(`${API}/api/v1/students/${daTao.studentId}`, { headers }))
+    }
+    if (daTao.userId) {
+      await don('vô hiệu hoá tài khoản phụ huynh', () =>
+        request.post(`${API}/api/v1/users/${daTao.userId}/deactivate`, { headers }))
+    }
 
-    const xoaHocSinh = await request.delete(`${API}/api/v1/students/${fixture.studentId}`, { headers })
-    expect([200, 404], 'xoá đoàn sinh của test').toContain(xoaHocSinh.status())
-
-    const voHieu = await request.post(`${API}/api/v1/users/${fixture.userId}/deactivate`, { headers })
-    expect([200, 404], 'vô hiệu hoá tài khoản phụ huynh của test').toContain(voHieu.status())
+    expect(loi, 'dọn dữ liệu e2e cổng phụ huynh').toEqual([])
   })
 
   test('phụ huynh đăng nhập thấy đúng con và hồ sơ thật của mình', async ({ page }) => {
